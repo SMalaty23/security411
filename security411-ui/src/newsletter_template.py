@@ -43,13 +43,14 @@ def render(
     )
 
     named_active = [item for item in active if item[0] != CAT_OTHER]
+    other_count = counts.get(CAT_OTHER, 0)
     if top_category not in counts or counts.get(top_category, 0) <= 0:
-        top_category = named_active[0][0] if named_active else (active[0][0] if active else CAT_OTHER)
+        top_category = named_active[0][0] if named_active else CAT_OTHER
 
-    # Put the chosen actionable top category first, followed by the next most
-    # common categories. Other/Uncategorized remains visible in the mix.
+    # Rank only named threats for the "What Campus Is Seeing" mix. Other/
+    # Uncategorized is presented separately in its own section below.
     ranked_for_newsletter = sorted(
-        active,
+        named_active,
         key=lambda item: (item[0] != top_category, -item[1], item[0]),
     )
     top_threats = ranked_for_newsletter[:3]
@@ -64,6 +65,7 @@ def render(
     threat_mix = _threat_mix_rows(top_threats, phishing_reports)
     custom_summary = _custom_summary(top_category, top_count, top_threats, phishing_reports)
     insight_block = _insight_block(insights, custom_summary)
+    uncategorized_block = _uncategorized_block(other_count, phishing_reports)
 
     if phishing_reports:
         report_sentence = (
@@ -115,6 +117,7 @@ def render(
     <h2 style="margin:0 0 10px;color:{_NAVY};font-size:15px;text-transform:uppercase;letter-spacing:0.5px;">What Campus Is Seeing</h2>
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid {_BORDER};border-radius:4px;">{threat_mix}</table>
   </td></tr>
+  {uncategorized_block}
   {insight_block}
   <tr><td style="padding:0 32px 16px;">
     <h2 style="margin:0 0 10px;color:{_NAVY};font-size:15px;text-transform:uppercase;letter-spacing:0.5px;">What Is This Scam?</h2>
@@ -151,6 +154,22 @@ def render(
 </table>
 </body>
 </html>"""
+
+
+def _uncategorized_block(other_count: int, total: int) -> str:
+    """Standalone Other/Uncategorized section for the newsletter, or nothing."""
+    if other_count <= 0:
+        return ""
+    pct = round(other_count / total * 100) if total else 0
+    return f'''<tr><td style="padding:0 32px 20px;">
+    <h2 style="margin:0 0 10px;color:{_NAVY};font-size:15px;text-transform:uppercase;letter-spacing:0.5px;">Uncategorized Reports</h2>
+    <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td style="background-color:{_BG};border-left:4px solid {_MUTED};border-radius:0 4px 4px 0;padding:14px 18px;">
+        <p style="margin:0 0 6px;color:{_NAVY};font-size:14px;font-weight:bold;">{other_count:,} reports ({pct}%) didn't match a known category.</p>
+        <p style="margin:0;color:{_DARK};font-size:14px;line-height:1.6;">These are kept separate from the threat mix above. They are mostly disguised spam and image-only messages built to slip past keyword detection. When something looks off but fits nothing above, report it &mdash; new scams surface here first.</p>
+      </td>
+    </tr></table>
+  </td></tr>'''
 
 
 def _threat_mix_rows(items: list[tuple[str, int]], total: int) -> str:

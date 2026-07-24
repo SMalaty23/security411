@@ -36,6 +36,7 @@ Public API
 from __future__ import annotations
 from datetime import datetime
 from category_guidance import get as get_guidance
+from scam_classifier import CAT_OTHER
 
 _NAVY   = "#1a3a5c"
 _GOLD   = "#c8a951"
@@ -82,16 +83,19 @@ def render(
     greeting       = "Dear Hartnell Student," if is_student else "Dear Hartnell Colleague,"
     role_desc      = "a student" if is_student else "a staff or faculty member"
 
-    # Sort and filter active categories
+    # Sort and filter active categories. Other/Uncategorized is separated out so
+    # it doesn't sit among the named threats; it gets its own short section.
     active = {k: v for k, v in category_counts.items() if v > 0}
+    other_count = active.pop(CAT_OTHER, 0)
     ranked = sorted(active.items(), key=lambda x: x[1], reverse=True)
-    total  = sum(active.values())
+    total  = sum(active.values()) + other_count
 
     expanded  = ranked[:_EXPAND_TOP_N]
     collapsed = ranked[_EXPAND_TOP_N:]
 
     expanded_html  = _build_expanded_sections(expanded, total, note_key)
     collapsed_html = _build_collapsed_table(collapsed, total) if collapsed else ""
+    uncategorized_html = _uncategorized_section(other_count, total)
 
     generated_at = datetime.now().strftime("%B %d, %Y")
 
@@ -190,6 +194,9 @@ def render(
 
   <!-- Compact remaining categories (if any) -->
   {_collapsed_section_wrapper(collapsed_html)}
+
+  <!-- Uncategorized reports (kept separate from named threats) -->
+  {uncategorized_html}
 
   <!-- Divider -->
   <tr>
@@ -348,6 +355,31 @@ def _build_collapsed_table(
         f'</tr>'
         + "\n".join(rows)
         + f'</table>'
+    )
+
+
+def _uncategorized_section(other_count: int, total: int) -> str:
+    """Short, audience-neutral block for Other/Uncategorized, or nothing."""
+    if other_count <= 0:
+        return ""
+    pct = round(other_count / total * 100, 1) if total else 0
+    lead = f"{other_count:,} reported messages ({pct}%) didn't match a specific scam type this period."
+    body = (
+        "When a message doesn't look like any of the threats above but still feels off "
+        "\u2014 an unexpected link, an odd request, or a sender you don't recognise \u2014 "
+        "report it anyway. New scams tend to show up here first."
+    )
+    return (
+        f'<tr><td style="padding:0 36px 24px;">'
+        f'<h2 style="margin:0 0 12px;color:{_NAVY};font-size:15px;font-weight:bold;'
+        f'text-transform:uppercase;letter-spacing:0.5px;">Uncategorized Reports</h2>'
+        f'<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+        f'<td style="background-color:{_BG};border-left:4px solid {_MUTED};'
+        f'border-radius:0 4px 4px 0;padding:14px 18px;">'
+        f'<p style="margin:0 0 6px;color:{_NAVY};font-size:14px;font-weight:bold;">{lead}</p>'
+        f'<p style="margin:0;color:{_DARK};font-size:13px;line-height:1.6;">{body}</p>'
+        f'</td></tr></table>'
+        f'</td></tr>'
     )
 
 

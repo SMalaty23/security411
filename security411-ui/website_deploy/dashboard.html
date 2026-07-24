@@ -88,6 +88,11 @@
         <tbody id="table-body"></tbody>
       </table>
     </div>
+
+    <div class="card" id="uncat-card" style="display:none;">
+      <h2>Uncategorized</h2>
+      <div id="uncat-body"></div>
+    </div>
   </div>
 </main>
 <footer>Hartnell College · IT Security · Security 411 · Data from <a href="mailto:cybersafe@hartnell.edu" style="color:#999;">cybersafe@hartnell.edu</a> reports</footer>
@@ -202,10 +207,24 @@ function renderPeriod(period) {
   if (!rows) return;
   const active = rows.filter(row => row.count > 0).sort((left, right) => right.count - left.count);
   const total = active.reduce((sum, row) => sum + row.count, 0);
-  const top = active.find(row => row.category !== "Other/Uncategorized") || active[0] || { category:"N/A", count:0, percentage:0 };
-  renderKPIs(total, active.length, rows.length, top, period);
-  renderChart(active);
-  renderTable(active);
+  // Keep Other/Uncategorized out of the ranked chart and table; show it separately.
+  const named = active.filter(row => row.category !== "Other/Uncategorized");
+  const other = active.find(row => row.category === "Other/Uncategorized") || null;
+  const top = named[0] || { category:"N/A", count:0, percentage:0 };
+  renderKPIs(total, named.length, rows.length, top, period);
+  renderChart(named);
+  renderTable(named);
+  renderUncategorized(other, total);
+}
+
+function renderUncategorized(other, total) {
+  const card = document.getElementById("uncat-card");
+  if (!other || other.count <= 0) { card.style.display = "none"; return; }
+  const pct = (other.percentage || (total ? Math.round(other.count / total * 1000) / 10 : 0));
+  document.getElementById("uncat-body").innerHTML =
+    `<p style="margin:0 0 6px;color:#1a3a5c;font-size:15px;font-weight:bold;">${other.count.toLocaleString()} reports (${pct}%) did not match a known threat category.</p>` +
+    `<p style="margin:0;color:#555;font-size:14px;line-height:1.6;">These are kept separate from the ranked threats above. They are mostly deliberately disguised spam (words broken up with spaces or symbols) and image-only messages built to evade keyword detection. Review a sample periodically to spot new patterns worth adding to the classifier.</p>`;
+  card.style.display = "block";
 }
 
 function renderKPIs(total, activeCount, categoryCount, top, period) {

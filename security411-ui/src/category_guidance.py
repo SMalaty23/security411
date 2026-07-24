@@ -22,7 +22,8 @@ from scam_classifier import (
     CAT_BEC, CAT_GIFT_CARD, CAT_INVOICE, CAT_CREDENTIAL, CAT_PRIZE,
     CAT_ADVANCE_FEE, CAT_TECH_SUPPORT, CAT_JOB, CAT_PACKAGE, CAT_VOICEMAIL,
     CAT_ESIGN, CAT_BANKING, CAT_ROMANCE, CAT_CRYPTO, CAT_CREDIT, CAT_HEALTH,
-    CAT_COUNTERFEIT, CAT_ADULT, CAT_MALWARE, CAT_OTHER, ALL_CATEGORIES,
+    CAT_COUNTERFEIT, CAT_ADULT, CAT_MALWARE, CAT_NEWS_LURE, CAT_SOFTWARE,
+    CAT_SURVEY, CAT_IMAGE, CAT_OTHER, ALL_CATEGORIES,
 )
 
 # ---------------------------------------------------------------------------
@@ -622,6 +623,90 @@ GUIDANCE: dict[str, dict] = {
         "who_targeted": "Anyone who routinely receives documents, invoices, shared files, media, or software links.",
         "student_note": "Avoid pirated course software and unexpected shared-file downloads; use college-provided software sources.",
         "staff_note": "Invoices and shared documents are common malware covers. Verify unexpected attachments before opening them.",
+    },
+
+    CAT_NEWS_LURE: {
+        "pattern": (
+            "Spam disguised as breaking-news or video alerts — often mimicking outlets like "
+            "CNN — using sensational 'you have to see this' links that lead to scam sites or malware."
+        ),
+        "how_to_spot": [
+            "An unsolicited 'news alert,' 'daily top 10,' or 'watch this video' email you never subscribed to.",
+            "Links point to unfamiliar domains rather than the real news outlet.",
+            "Sensational headlines whose only purpose is to make you click.",
+            "Sender address doesn't match the news organisation it claims to be.",
+        ],
+        "what_to_do": [
+            "Don't click the links; if curious, go to the news outlet's site directly.",
+            "Never enter login details on a page reached from a news-alert email.",
+            "Report to cybersafe@hartnell.edu and delete.",
+        ],
+        "who_targeted": "Broad recipient lists; anyone who follows online news is a potential click.",
+        "student_note": "If a 'breaking news' email lands in your Hartnell inbox, treat the links as unsafe and visit the outlet directly.",
+        "staff_note": "High-volume news-lure spam usually signals a harvested distribution list; report spikes to IT.",
+    },
+
+    CAT_SOFTWARE: {
+        "pattern": (
+            "Advertising for cheap 'OEM' or heavily discounted brand-name software (Adobe, "
+            "Microsoft) that leads to pirated, non-functional, or malware-laden downloads and card theft."
+        ),
+        "how_to_spot": [
+            "Big-name software offered at a tiny fraction of the real price.",
+            "Buzzwords like 'OEM,' 'retail price,' 'download and save.'",
+            "Unfamiliar storefront domain with no verifiable company details.",
+            "Pressure to buy or download immediately.",
+        ],
+        "what_to_do": [
+            "Don't buy or download; use official vendor or campus-licensed software.",
+            "Don't enter payment details on the storefront.",
+            "Report to cybersafe@hartnell.edu and delete.",
+        ],
+        "who_targeted": "Cost-conscious buyers and students seeking expensive design or office software.",
+        "student_note": "Use Hartnell-provided or official student-licensed software rather than discount links sent to your inbox.",
+        "staff_note": "Route software purchasing through approved IT procurement; treat unsolicited software deals as unverified.",
+    },
+
+    CAT_SURVEY: {
+        "pattern": (
+            "Fake surveys, 'rewards programs,' or product-testing offers that promise gift cards "
+            "or prizes in order to harvest personal data or payment details."
+        ),
+        "how_to_spot": [
+            "Unsolicited 'complete this survey for a reward' or 'you've been selected as a product tester.'",
+            "Asks for personal details, a shipping fee, or card information to claim the reward.",
+            "Generic sender and a link to an unfamiliar site.",
+            "Reward is disproportionately large for a short survey.",
+        ],
+        "what_to_do": [
+            "Don't complete the survey or pay any 'shipping' or 'processing' fee.",
+            "Don't provide personal or payment information.",
+            "Report to cybersafe@hartnell.edu and delete.",
+        ],
+        "who_targeted": "Broad consumer lists; students and staff drawn in by gift-card or reward offers.",
+        "student_note": "No legitimate survey requires a fee or your card number to send you a reward.",
+        "staff_note": "Treat reward/survey offers to college addresses as harvesting attempts and report volume spikes.",
+    },
+
+    CAT_IMAGE: {
+        "pattern": (
+            "Spam that hides its real message inside an image, or pads the text with random "
+            "passages, to slip past word-based filters. Detected structurally rather than by keywords."
+        ),
+        "how_to_spot": [
+            "The email is mostly one large image with little or no readable text.",
+            "The body contains blocks of random, unrelated sentences or gibberish.",
+            "The message renders as a picture you're expected to click.",
+            "Little context and an unfamiliar sender.",
+        ],
+        "what_to_do": [
+            "Don't click the image or any embedded link.",
+            "Don't download attached images from unknown senders.",
+            "Report to cybersafe@hartnell.edu and delete.",
+        ],
+        "who_targeted": "Broad recipient lists; this is an evasion technique used across many spam campaigns.",
+        "student_note": "If an email is basically just a picture with a link, don't click it — report it.",
+        "staff_note": "Image-only spam signals filter-evasion campaigns; forward samples to IT to help tune detection.",
     },
 
     CAT_OTHER: {

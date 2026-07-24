@@ -35,6 +35,10 @@ CAT_HEALTH = "Health/Pharmacy Spam"
 CAT_COUNTERFEIT = "Counterfeit/Retail Scam"
 CAT_ADULT = "Adult/Dating Spam"
 CAT_MALWARE = "Malicious Attachment/Download"
+CAT_NEWS_LURE = "News/Media Alert Lure"
+CAT_SOFTWARE = "Pirated/OEM Software Spam"
+CAT_SURVEY = "Survey/Rewards Scam"
+CAT_IMAGE = "Image-Based/Obfuscated Spam"
 CAT_OTHER = "Other/Uncategorized"
 
 ALL_CATEGORIES = [
@@ -57,6 +61,10 @@ ALL_CATEGORIES = [
     CAT_COUNTERFEIT,
     CAT_ADULT,
     CAT_MALWARE,
+    CAT_NEWS_LURE,
+    CAT_SOFTWARE,
+    CAT_SURVEY,
+    CAT_IMAGE,
     CAT_OTHER,
 ]
 
@@ -168,6 +176,18 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
         "email settings last warning", "server message", "cancel request",
         "verify your e-mail account", "email will be automatically disabled",
         "account was recently signed in", "online access agreement",
+        "quarantine notification", "prevented the delivery", "quarantined as spam",
+        "messages were quarantined", "message quarantine", "email quarantine",
+        "held in quarantine", "review and release", "release your messages",
+        "pending messages", "held messages", "blocked messages", "review quarantined",
+        "choose what happens to your", "messages with attachments to your",
+        "incoming messages were", "restore your messages",
+        "avoid interruption to your service", "update your payment information",
+        "update payment method", "verify or update your payment",
+        "confirm your payment details", "your subscription has",
+        "renew your subscription", "membership has expired", "prime membership",
+        "billing information could not", "payment could not be processed",
+        "update your billing", "confirm your billing",
     )),
     (CAT_PRIZE, (
         "you have won", "you've won", "you are a winner", "lottery winner",
@@ -213,21 +233,31 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
         "levitra", "male enhancement", "penis enlargement", "impotence medication",
         "weight loss product", "weight loss pills", "lose weight", "flesh loss product",
         "diet pills", "pharmacy online", "drugstore prices", "pills x 100mg",
-        "pills x 50mg", "health supplement", "enhancement pills",
+        "pills x 50mg", "health supplement", "enhancement pills", "anatrim",
+        "hoodia", "human growth hormone", "hgh supplement", "phentermine",
+        "xanax", "valium", "vicodin", "oxycontin", "no prescription needed",
+        "without prescription", "think about your health", "health & personal life",
+        "health and personal life", "your health and personal",
     )),
     (CAT_COUNTERFEIT, (
         "replica watch", "replica watches", "replica rolex", "rolex replica",
         "omega replica", "replica pens", "replica bags", "luxury replica",
         "replica classics", "high quality replica", "counterfeit merchandise",
         "fake designer", "wholesale rolex", "same quality at lower price",
-        "cheap luxury gifts", "discount luxury watches",
+        "cheap luxury gifts", "discount luxury watches", "best replicas",
+        "best replica", "replicas of", "replica store", "swiss replica",
+        "designer replica", "replica handbag", "replica designer",
     )),
     (CAT_ADULT, (
         "adult movies", "adult video", "adult website", "nude photos", "nudes",
         "sex dating", "dating for sex", "hot singles", "meet local singles",
         "explicit photos", "private photos", "webcam girls", "lonely women",
         "lonely men", "your dream girl", "sensual experience", "vibrator ring",
-        "larger male organ", "male organ", "passionate night",
+        "larger male organ", "male organ", "passionate night", "enlarge penis",
+        "enlarge your penis", "penis size", "penis enlargement", "maxdik", "vpxl",
+        "bigger mushroom", "add inches", "gain inches", "your manhood",
+        "harder erections", "rock hard", "much pleasurable", "size does matter",
+        "increase your size", "grow your", "bigger size",
     )),
     (CAT_MALWARE, (
         "download attached", "download attachment", "open the attachment",
@@ -259,24 +289,172 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
         "penny stock", "stock symbol", "target price", "trading alert",
         "market opportunity", "investment newsletter", "stock recommendation",
     )),
+    (CAT_SURVEY, (
+        "rewards program", "free rewards program", "reward points",
+        "claim your reward points", "loyalty rewards", "shopper rewards",
+        "product test panel", "producttestpanel", "complete this survey",
+        "complete our survey", "customer satisfaction survey", "take our survey",
+        "consumer survey", "paid survey", "online survey", "survey rewards",
+        "you have been selected to participate", "selected to test",
+        "test our products", "free product testing", "exclusive rewards",
+    )),
+    (CAT_SOFTWARE, (
+        "oem software", "download oem", "cheap software", "discount software",
+        "software at low", "low price software", "all software", "buy software",
+        "software prices", "adobe photoshop", "adobe acrobat", "adobe creative suite",
+        "adobe creative", "creative suite", "macromedia studio", "macromedia",
+        "microsoft office", "microsoft windows", "windows vista", "windows xp",
+        "office professional", "professional retail", "retail version", "full version software",
+        "software retail price", "download and save",
+    )),
+    (CAT_NEWS_LURE, (
+        "cnn.com daily top", "daily top 10", "the daily top 10", "cnn alerts",
+        "cnn alert", "custom alert", "top videos and stories",
+        "the most trusted name in news", "cable news network", "one cnn center",
+        "video/partners/email", "you have to see this incredible video",
+        "see this incredible video", "you have to see this", "breaking news alert",
+        "news alert", "trending video", "watch this video", "click here to watch",
+        "full story", "top stories", "manage your settings", "manage your alert",
+        "unsubscribe from the daily",
+    )),
 ]
 
-# Flatten once for a small, predictable hot path. Longer phrases within a
-# category are checked first; category priority remains defined by _RULES.
-_ORDERED_RULES: list[tuple[str, str]] = [
-    (keyword, category)
-    for category, keywords in _RULES
-    for keyword in sorted(set(keywords), key=len, reverse=True)
-]
+# Category priority order (index 0 = highest priority). "First category in this
+# order that has any matching phrase wins" — identical to the original rule.
+_PRIORITY_CATEGORIES: list[str] = [category for category, _ in _RULES]
+
+
+class _AhoCorasick:
+    """Multi-phrase matcher that scans each message once.
+
+    Individual ``substring in text`` checks or a big regex alternation both cost
+    roughly O(text x phrase_count) for the ~55% of messages that match nothing.
+    Aho-Corasick scans the text once in O(text) regardless of how many phrases
+    exist, so adding more keywords no longer slows down classification. Each
+    phrase carries the priority index of its category; the automaton returns the
+    lowest (highest-priority) index found, which reproduces the exact behaviour
+    of the ordered keyword loop.
+    """
+
+    __slots__ = ("goto", "fail", "out")
+
+    def __init__(self) -> None:
+        self.goto: list[dict[str, int]] = [{}]
+        self.fail: list[int] = [0]
+        self.out: list[int | None] = [None]  # best (min) priority ending here
+
+    def add(self, phrase: str, priority: int) -> None:
+        node = 0
+        for ch in phrase:
+            nxt = self.goto[node].get(ch)
+            if nxt is None:
+                nxt = len(self.goto)
+                self.goto.append({})
+                self.fail.append(0)
+                self.out.append(None)
+                self.goto[node][ch] = nxt
+            node = nxt
+        cur = self.out[node]
+        if cur is None or priority < cur:
+            self.out[node] = priority
+
+    def build(self) -> None:
+        from collections import deque
+
+        queue: deque[int] = deque()
+        for nxt in self.goto[0].values():
+            self.fail[nxt] = 0
+            queue.append(nxt)
+        while queue:
+            node = queue.popleft()
+            for ch, nxt in self.goto[node].items():
+                queue.append(nxt)
+                f = self.fail[node]
+                while f and ch not in self.goto[f]:
+                    f = self.fail[f]
+                self.fail[nxt] = self.goto[f].get(ch, 0) if nxt != self.goto[f].get(ch, 0) else 0
+                # Fold the fail-link's output in so matching never walks the chain.
+                linked = self.out[self.fail[nxt]]
+                if linked is not None and (self.out[nxt] is None or linked < self.out[nxt]):
+                    self.out[nxt] = linked
+
+    def best_priority(self, text: str) -> int | None:
+        """Return the lowest priority index present in text, or None."""
+        node = 0
+        goto = self.goto
+        fail = self.fail
+        out = self.out
+        best: int | None = None
+        for ch in text:
+            while node and ch not in goto[node]:
+                node = fail[node]
+            node = goto[node].get(ch, 0)
+            found = out[node]
+            if found is not None and (best is None or found < best):
+                best = found
+                if best == 0:
+                    return 0  # highest possible priority; cannot improve
+        return best
+
+
+def _build_automaton() -> _AhoCorasick:
+    automaton = _AhoCorasick()
+    for priority, (_, keywords) in enumerate(_RULES):
+        for keyword in set(keywords):
+            automaton.add(keyword, priority)
+    automaton.build()
+    return automaton
+
+
+_AUTOMATON = _build_automaton()
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
 
+# High-precision markers of an embedded-image payload. Base64 image signatures
+# effectively never appear in normal typed prose, so they are safe fallbacks for
+# detecting image-only "Bayesian poisoning" spam (an image plus random padding
+# text) once every keyword rule has already failed.
+_IMAGE_SIGNATURES = (
+    "/9j/4aaq",          # JPEG base64 header
+    "ivborw0kggo",       # PNG base64 header
+    "r0lgodlh",          # GIF89a base64 header
+    "r0lgoddh",          # GIF87a base64 header
+    "content-type: image/",
+    "content-type:image/",
+)
+_LONG_BASE64_RE = re.compile(r"[A-Za-z0-9+/]{300,}={0,2}")
+_WS_RE = re.compile(r"\s+")
+# An attached image referenced by filename (name="x.gif" / filename="x.jpg").
+_IMAGE_ATTACH_RE = re.compile(r"(?:name|filename)\s*=\s*\"?[^\"\r\n]+\.(?:gif|jpe?g|png|bmp)", re.I)
+
+
+def _looks_like_image_spam(text: str) -> bool:
+    """Detect messages whose real payload is an embedded/attached image."""
+    head = str(text)[:40000]
+    lowered = head.lower()
+    if any(sig in lowered for sig in _IMAGE_SIGNATURES):
+        return True
+    if _IMAGE_ATTACH_RE.search(head):
+        return True
+    # MIME base64 payloads are wrapped every ~76 chars, so join lines before
+    # testing for a long continuous base64 blob.
+    if "base64" in lowered or "content-id" in lowered:
+        collapsed = _WS_RE.sub("", head)
+        if _LONG_BASE64_RE.search(collapsed):
+            return True
+    return False
+
 
 def _normalise(text: str) -> str:
     """Normalize HTML and whitespace without changing scam-specific wording."""
-    value = html.unescape(str(text))
-    value = _TAG_RE.sub(" ", value)
+    value = str(text)
+    # html.unescape and tag stripping are only needed when the markup is present;
+    # skipping them on plain text avoids work on every message.
+    if "&" in value:
+        value = html.unescape(value)
+    if "<" in value:
+        value = _TAG_RE.sub(" ", value)
     value = value.replace("’", "'").replace("‘", "'").replace("–", "-").replace("—", "-")
     return _SPACE_RE.sub(" ", value).strip().lower()
 
@@ -289,9 +467,13 @@ def classify(text: str) -> str:
     # Subject and scam intent are normally near the beginning. Four thousand
     # normalized characters also covers common HTML wrappers and short replies.
     snippet = _normalise(text[:8000])[:4000]
-    for keyword, category in _ORDERED_RULES:
-        if keyword in snippet:
-            return category
+    priority = _AUTOMATON.best_priority(snippet)
+    if priority is not None:
+        return _PRIORITY_CATEGORIES[priority]
+    # Structural fallback: image-payload / obfuscated spam that carries no
+    # reliable keyword (checked only after all keyword rules fail).
+    if _looks_like_image_spam(text):
+        return CAT_IMAGE
     return CAT_OTHER
 
 
@@ -317,6 +499,12 @@ if __name__ == "__main__":
         ("Windows Defender found malware. Call support immediately.", CAT_TECH_SUPPORT),
         ("You are a lottery winner. Claim your cash prize.", CAT_PRIZE),
         ("Connect your wallet for guaranteed crypto investment returns.", CAT_CRYPTO),
+        ("CNN.com Daily Top 10 - top videos and stories from CNN.com.", CAT_NEWS_LURE),
+        ("Adobe Creative Suite and Microsoft Office at low retail price.", CAT_SOFTWARE),
+        ("Join our free rewards program and complete this survey for points.", CAT_SURVEY),
+        ("A product developed to enlarge penis size with permanent results.", CAT_ADULT),
+        ("We suggest the best replicas of OMEGA watches at a big rebate.", CAT_COUNTERFEIT),
+        ("Random note.\nContent-Type: image/jpeg\n/9j/4AAQSkZJRgABAgAA", CAT_IMAGE),
         ("Reminder that the department meeting starts tomorrow at ten.", CAT_OTHER),
         ("Your computer lab reservation is confirmed.", CAT_OTHER),
         ("Are you available for tomorrow's class discussion?", CAT_OTHER),

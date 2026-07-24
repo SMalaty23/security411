@@ -188,7 +188,10 @@ Resources:
         S3Bucket: !Ref TemplatesBucketName
         S3Key: !Ref LambdaZipKey
       Timeout: 300
-      MemorySize: 1024
+      # 2048 MB gives a full vCPU (single-threaded classifier) plus headroom to
+      # hold a large upload in memory. Lambda CPU scales with memory, so this is
+      # the main lever for processing speed.
+      MemorySize: 2048
       ReservedConcurrentExecutions: 1
       Environment:
         Variables:

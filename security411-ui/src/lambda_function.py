@@ -7,7 +7,7 @@ Pipeline
 --------
 1. fetch_reported_emails()  -- read the triggering CSV/JSONL object
 2. filter to PHISHING rows
-3. classify_batch()         -- local rule-based classification (20 categories)
+3. classify_batch()         -- local rule-based classification (24 categories)
 4. generate_insights()      -- deterministic narrative from category statistics
 5. render outputs           -- 4 HTML drafts + stats CSV + completion manifest
 6. write immutable run artifacts to DraftsBucket

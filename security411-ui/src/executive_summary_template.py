@@ -31,6 +31,7 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 from category_guidance import get as get_guidance
+from scam_classifier import CAT_OTHER
 
 # Colour palette
 _NAVY   = "#1a3a5c"
@@ -67,10 +68,13 @@ def render(
     if not period_label:
         period_label = datetime.now().strftime("%B %Y")
 
-    # Filter to categories that actually appeared, sort by count descending
+    # Filter to categories that actually appeared. Other/Uncategorized is pulled
+    # out so it never competes with real threats in the ranked table; it gets its
+    # own section below. Totals still count every reported message.
     active = {k: v for k, v in category_counts.items() if v > 0}
+    other_count = active.pop(CAT_OTHER, 0)
     ranked = sorted(active.items(), key=lambda x: x[1], reverse=True)
-    total  = sum(active.values())
+    total  = sum(active.values()) + other_count
     n_cats = len(ranked)
 
     top_cat   = ranked[0][0] if ranked else "N/A"
@@ -78,6 +82,7 @@ def render(
 
     table_rows  = _build_table_rows(ranked, total)
     detail_rows = _build_detail_rows(ranked)
+    uncategorized_block = _uncategorized_section(other_count, total)
 
     generated_at = datetime.now().strftime("%B %d, %Y at %I:%M %p")
 
@@ -202,6 +207,9 @@ def render(
     </td>
   </tr>
 
+  <!-- Section: Uncategorized (kept separate from ranked threats) -->
+  {uncategorized_block}
+
   <!-- Divider -->
   <tr>
     <td style="padding:0 36px;">
@@ -292,6 +300,30 @@ def _kpi_cell(label: str, value: str, color: str, subtitle: str = "") -> str:
         f'letter-spacing:1px;text-transform:uppercase;">{label}</p>'
         f'<p style="margin:6px 0 0;color:{_WHITE};font-size:20px;font-weight:bold;">'
         f'{value}</p>{sub}</td>'
+    )
+
+
+def _uncategorized_section(other_count: int, total: int) -> str:
+    """Render the standalone Other/Uncategorized block, or nothing if empty."""
+    if other_count <= 0:
+        return ""
+    pct = round(other_count / total * 100, 1) if total else 0
+    return (
+        f'<tr><td style="padding:0 36px 24px;">'
+        f'<h2 style="margin:0 0 14px;color:{_NAVY};font-size:15px;font-weight:bold;'
+        f'text-transform:uppercase;letter-spacing:0.5px;">Uncategorized Reports</h2>'
+        f'<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+        f'<td style="background-color:{_BG};border-left:4px solid {_MUTED};'
+        f'border-radius:0 4px 4px 0;padding:16px 20px;">'
+        f'<p style="margin:0 0 8px;color:{_NAVY};font-size:14px;font-weight:bold;">'
+        f'{other_count:,} reports ({pct}% of all reports) did not match a known threat category.</p>'
+        f'<p style="margin:0;color:{_DARK};font-size:13px;line-height:1.6;">'
+        f'These are kept separate from the ranked threats above. They typically include '
+        f'deliberately disguised spam (words broken up with spaces or symbols) and image-only '
+        f'messages built to evade keyword detection. Review a sample periodically to spot new '
+        f'patterns worth adding to the classifier.</p>'
+        f'</td></tr></table>'
+        f'</td></tr>'
     )
 
 
