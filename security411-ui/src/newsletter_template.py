@@ -23,16 +23,30 @@ _RED = "#c0392b"
 _BORDER = "#dddddd"
 
 
+def _back_to_upload(home_url: str) -> str:
+    """Top navigation bar linking back to the upload page (rendered only if set)."""
+    if not home_url:
+        return ""
+    return (
+        f'<div style="background-color:{_NAVY};padding:10px 20px;">'
+        f'<a href="{home_url}" style="color:#ffffff;font-size:13px;font-weight:bold;'
+        f'text-decoration:none;">&larr; Back to upload page</a></div>'
+    )
+
+
 def render(
     top_category: str,
     category_counts: dict[str, int],
     period_label: str = "",
     total_rows: int | None = None,
     insights: str = "",
+    home_url: str = "",
 ) -> str:
     """Return a complete newsletter customized to one processing run."""
     if not period_label:
         period_label = datetime.now().strftime("%B %Y")
+
+    back_link = _back_to_upload(home_url)
 
     counts = {str(category): max(0, int(count)) for category, count in category_counts.items()}
     phishing_reports = sum(counts.values())
@@ -89,6 +103,7 @@ def render(
 <title>Hartnell IT Security Alert – {period_html}</title>
 </head>
 <body style="margin:0;padding:0;background-color:{_BG};font-family:Arial,Helvetica,sans-serif;">
+{back_link}
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{_BG};padding:32px 0;">
 <tr><td align="center">
 <table width="620" cellpadding="0" cellspacing="0" border="0" style="background-color:{_WHITE};border-radius:6px;border:1px solid {_BORDER};box-shadow:0 2px 8px rgba(0,0,0,0.08);">

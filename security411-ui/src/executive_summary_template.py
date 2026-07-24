@@ -44,10 +44,22 @@ _BORDER = "#dddddd"
 _ROW_ALT = "#f9f9f9"
 
 
+def _back_to_upload(home_url: str) -> str:
+    """Top navigation bar linking back to the upload page (rendered only if set)."""
+    if not home_url:
+        return ""
+    return (
+        f'<div style="background-color:{_NAVY};padding:10px 20px;">'
+        f'<a href="{home_url}" style="color:#ffffff;font-size:13px;font-weight:bold;'
+        f'text-decoration:none;">&larr; Back to upload page</a></div>'
+    )
+
+
 def render(
     category_counts: dict[str, int],
     period_label: str = "",
     insights: str = "",
+    home_url: str = "",
 ) -> str:
     """
     Render the executive summary HTML.
@@ -67,6 +79,8 @@ def render(
     """
     if not period_label:
         period_label = datetime.now().strftime("%B %Y")
+
+    back_link = _back_to_upload(home_url)
 
     # Filter to categories that actually appeared. Other/Uncategorized is pulled
     # out so it never competes with real threats in the ranked table; it gets its
@@ -121,6 +135,7 @@ def render(
 </head>
 <body style="margin:0;padding:0;background-color:{_BG};
              font-family:Arial,Helvetica,sans-serif;color:{_DARK};">
+{back_link}
 
 <table width="100%" cellpadding="0" cellspacing="0" border="0"
        style="background-color:{_BG};padding:32px 0;">

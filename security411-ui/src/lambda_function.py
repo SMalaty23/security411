@@ -41,6 +41,8 @@ logger.setLevel(logging.INFO)
 
 SOURCE_BUCKET = os.environ.get("SOURCE_BUCKET", "")
 DRAFTS_BUCKET = os.environ.get("DRAFTS_BUCKET", "")
+AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
+WEBSITE_URL = os.environ.get("WEBSITE_URL", "").strip()
 
 PHISHING_LABELS = {"phishing", "spam", "1", "true", "yes"}
 
@@ -53,6 +55,22 @@ KEY_RUN_MANIFEST = "runs/latest.json"
 
 MAX_INPUT_ROWS = max(1, int(os.environ.get("MAX_INPUT_ROWS", "50000")))
 MAX_INPUT_BYTES = max(1024, int(os.environ.get("MAX_INPUT_BYTES", str(100 * 1024 * 1024))))
+
+
+def resolve_home_url() -> str:
+    """URL of the upload page, for the 'Back to upload' link in the drafts.
+
+    Prefers an explicit WEBSITE_URL env var; otherwise derives it from the
+    drafts bucket name (security411-drafts-... -> security411-web-...), matching
+    the project's bucket naming. Returns "" if it cannot be determined, in which
+    case the templates simply omit the link.
+    """
+    if WEBSITE_URL:
+        return WEBSITE_URL.rstrip("/")
+    if DRAFTS_BUCKET and "-drafts-" in DRAFTS_BUCKET:
+        web_bucket = DRAFTS_BUCKET.replace("-drafts-", "-web-", 1)
+        return f"http://{web_bucket}.s3-website-{AWS_REGION}.amazonaws.com"
+    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -151,15 +169,17 @@ def lambda_handler(event, context):
         else (max(active_all, key=active_all.get) if active_all else CAT_OTHER)
     )
 
-    exec_html = render_executive_summary(category_counts, period_label, insights=insights)
-    student_html = render_audience_email("student", category_counts, period_label)
-    staff_html = render_audience_email("staff", category_counts, period_label)
+    home_url = resolve_home_url()
+    exec_html = render_executive_summary(category_counts, period_label, insights=insights, home_url=home_url)
+    student_html = render_audience_email("student", category_counts, period_label, home_url=home_url)
+    staff_html = render_audience_email("staff", category_counts, period_label, home_url=home_url)
     newsletter = render_newsletter(
         top_category,
         category_counts,
         period_label,
         total_rows=total_rows,
         insights=insights,
+        home_url=home_url,
     )
     stats_csv = render_stats_csv(category_counts, period_label)
 

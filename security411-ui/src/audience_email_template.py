@@ -51,10 +51,22 @@ _GREEN  = "#27ae60"
 _EXPAND_TOP_N = 3
 
 
+def _back_to_upload(home_url: str) -> str:
+    """Top navigation bar linking back to the upload page (rendered only if set)."""
+    if not home_url:
+        return ""
+    return (
+        f'<div style="background-color:{_NAVY};padding:10px 20px;">'
+        f'<a href="{home_url}" style="color:#ffffff;font-size:13px;font-weight:bold;'
+        f'text-decoration:none;">&larr; Back to upload page</a></div>'
+    )
+
+
 def render(
     audience: str,
     category_counts: dict[str, int],
     period_label: str = "",
+    home_url: str = "",
 ) -> str:
     """
     Render the awareness email HTML.
@@ -75,6 +87,8 @@ def render(
     """
     if not period_label:
         period_label = datetime.now().strftime("%B %Y")
+
+    back_link = _back_to_upload(home_url)
 
     is_student = audience.lower() == "student"
     note_key   = "student_note" if is_student else "staff_note"
@@ -137,7 +151,7 @@ def render(
 </head>
 <body style="margin:0;padding:0;background-color:{_BG};
              font-family:Arial,Helvetica,sans-serif;color:{_DARK};">
-
+{back_link}
 <table width="100%" cellpadding="0" cellspacing="0" border="0"
        style="background-color:{_BG};padding:32px 0;">
 <tr><td align="center">
