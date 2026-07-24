@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Security 411 – Hartnell College phishing analysis pipeline.
+  Deploys the Lambda classifier, three S3 buckets, and a static website
+  with drag-and-drop upload and a Chart.js threat dashboard.
+
+# ---------------------------------------------------------------------------
+# Parameters
+# ---------------------------------------------------------------------------
+Parameters:
+  TemplatesBucketName:
+    Type: String
+    Description: >
+      Name of the S3 bucket where one_time_setup.sh uploaded the Lambda zip
+      and website files.  Printed by that script as "SetupBucket".
+
+  LambdaZipKey:
+    Type: String
+    Default: security411-lambda.zip
+    Description: S3 key of the Lambda deployment package in TemplatesBucket.
+
+  WebsiteDeployZipKey:
+    Type: String
+    Default: security411-website-deploy.zip
+    Description: S3 key of the website-deployer Lambda package in TemplatesBucket.
+
+# ---------------------------------------------------------------------------
+# Resources
+# ---------------------------------------------------------------------------
+Resources:
+
+  # -------------------------------------------------------------------------
+  # IAM role shared by both Lambda functions
+  # -------------------------------------------------------------------------
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "security411-lambda-role-${AWS::StackName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub "arn:aws:s3:::${SourceBucket}"
+                  - !Sub "arn:aws:s3:::${SourceBucket}/*"
+                  - !Sub "arn:aws:s3:::${DraftsBucket}"
+                  - !Sub "arn:aws:s3:::${DraftsBucket}/*"
+                  - !Sub "arn:aws:s3:::${WebsiteBucket}"
+                  - !Sub "arn:aws:s3:::${WebsiteBucket}/*"
+                  - !Sub "arn:aws:s3:::${TemplatesBucketName}"
+                  - !Sub "arn:aws:s3:::${TemplatesBucketName}/*"
+
+  # -------------------------------------------------------------------------
+  # SourceBucket — receives uploaded CSV/JSONL files from the website
+  # -------------------------------------------------------------------------
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    DependsOn: LambdaInvokePermission
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "security411-src-${AWS::AccountId}-${AWS::Region}"
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [PUT, POST, GET, HEAD]
+            AllowedOrigins: ["*"]
+            MaxAge: 3000
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: "s3:ObjectCreated:*"
+            Function: !GetAtt Security411Function.Arn
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        IgnorePublicAcls: false
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+  SourceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SourceBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Allow anonymous PUT so the website can upload directly from the browser
+          - Sid: AllowPublicPut
+            Effect: Allow
+            Principal: "*"
+            Action:
+              - s3:PutObject
+            Resource: !Sub "arn:aws:s3:::${SourceBucket}/*"
+
+  # -------------------------------------------------------------------------
+  # DraftsBucket — receives HTML drafts and stats CSV from the Lambda
+  # -------------------------------------------------------------------------
+  DraftsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "security411-drafts-${AWS::AccountId}-${AWS::Region}"
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [GET, HEAD]
+            AllowedOrigins: ["*"]
+            MaxAge: 3000
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        IgnorePublicAcls: false
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+  DraftsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DraftsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Allow anonymous GET + list so the website can poll for drafts
+          - Sid: AllowPublicRead
+            Effect: Allow
+            Principal: "*"
+            Action:
+              - s3:GetObject
+              - s3:ListBucket
+            Resource:
+              - !Sub "arn:aws:s3:::${DraftsBucket}"
+              - !Sub "arn:aws:s3:::${DraftsBucket}/*"
+
+  # -------------------------------------------------------------------------
+  # WebsiteBucket — hosts the static website (index.html + dashboard.html)
+  # -------------------------------------------------------------------------
+  WebsiteBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    Properties:
+      BucketName: !Sub "security411-web-${AWS::AccountId}-${AWS::Region}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        IgnorePublicAcls: false
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+  WebsiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebsiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowPublicRead
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:aws:s3:::${WebsiteBucket}/*"
+
+  # -------------------------------------------------------------------------
+  # Main Lambda — Security 411 classifier + renderer
+  # -------------------------------------------------------------------------
+  Security411Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "Security411Function-${AWS::StackName}"
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref TemplatesBucketName
+        S3Key: !Ref LambdaZipKey
+      Timeout: 300
+      MemorySize: 1024
+      ReservedConcurrentExecutions: 1
+      Environment:
+        Variables:
+          SOURCE_BUCKET: !Sub "security411-src-${AWS::AccountId}-${AWS::Region}"
+          DRAFTS_BUCKET: !Sub "security411-drafts-${AWS::AccountId}-${AWS::Region}"
+          MAX_INPUT_ROWS: "50000"
+          MAX_INPUT_BYTES: "104857600"
+
+  # Allow S3 to invoke the main Lambda
+  LambdaInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt Security411Function.Arn
+      Action: lambda:InvokeFunction
+      Principal: s3.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:aws:s3:::security411-src-${AWS::AccountId}-${AWS::Region}"
+
+  # -------------------------------------------------------------------------
+  # Website deployer Lambda — custom resource that pushes HTML to WebsiteBucket
+  # -------------------------------------------------------------------------
+  WebsiteDeployFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "Security411WebDeploy-${AWS::StackName}"
+      Runtime: python3.12
+      Handler: website_deployer.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref TemplatesBucketName
+        S3Key: !Ref WebsiteDeployZipKey
+      Timeout: 120
+      MemorySize: 256
+      Environment:
+        Variables:
+          WEBSITE_BUCKET: !Sub "security411-web-${AWS::AccountId}-${AWS::Region}"
+          SOURCE_BUCKET: !Sub "security411-src-${AWS::AccountId}-${AWS::Region}"
+          DRAFTS_BUCKET: !Sub "security411-drafts-${AWS::AccountId}-${AWS::Region}"
+
+  # Trigger the website deployer once at stack-create time via custom resource
+  WebsiteDeployTrigger:
+    Type: Custom::WebsiteDeploy
+    DependsOn:
+      - WebsiteBucketPolicy
+      - WebsiteDeployFunction
+    Properties:
+      ServiceToken: !GetAtt WebsiteDeployFunction.Arn
+      # Changing this string forces CloudFormation to re-run on stack update
+      DeployVersion: !Ref WebsiteDeployZipKey
+
+# ---------------------------------------------------------------------------
+# Outputs
+# ---------------------------------------------------------------------------
+Outputs:
+  WebsiteURL:
+    Description: URL of the Security 411 web interface
+    Value: !Sub "http://${WebsiteBucket}.s3-website-${AWS::Region}.amazonaws.com"
+
+  SourceBucketName:
+    Description: Upload your CSV/JSONL files here to trigger analysis
+    Value: !Ref SourceBucket
+
+  DraftsBucketName:
+    Description: Generated HTML drafts and stats CSV are written here
+    Value: !Ref DraftsBucket
+
+  FunctionName:
+    Description: Lambda function name (for manual invocation or log access)
+    Value: !Ref Security411Function
+
+  CloudWatchLogs:
+    Description: CloudWatch log group for the main Lambda
+    Value: !Sub "/aws/lambda/${Security411Function}"

@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security 411 — Hartnell College IT</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f5f5f5;
+    color: #222;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: #1a3a5c;
+    color: #fff;
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  header .logo-block { line-height: 1.2; }
+  header .eyebrow {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #c8a951;
+    font-weight: bold;
+  }
+  header h1 { font-size: 22px; font-weight: bold; }
+  header .tagline { font-size: 13px; color: #aac4e0; margin-top: 3px; }
+
+  /* ── Main layout ── */
+  main {
+    max-width: 860px;
+    margin: 40px auto;
+    padding: 0 20px;
+  }
+
+  /* ── Card ── */
+  .card {
+    background: #fff;
+    border-radius: 6px;
+    border: 1px solid #ddd;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+  }
+  .card h2 {
+    font-size: 16px;
+    color: #1a3a5c;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 14px;
+  }
+
+  /* ── Drop zone ── */
+  #dropzone {
+    border: 2px dashed #1a3a5c;
+    border-radius: 6px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    background: #f9fbfd;
+  }
+  #dropzone.dragover {
+    background: #e8f0f8;
+    border-color: #c8a951;
+  }
+  #dropzone .icon { font-size: 40px; margin-bottom: 12px; }
+  #dropzone p { font-size: 15px; color: #555; line-height: 1.6; }
+  #dropzone strong { color: #1a3a5c; }
+  #file-input { display: none; }
+
+  /* ── Button ── */
+  .btn {
+    display: inline-block;
+    background: #1a3a5c;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 11px 28px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s;
+    text-decoration: none;
+  }
+  .btn:hover { background: #14304e; }
+  .btn:disabled { background: #aaa; cursor: not-allowed; }
+  .btn-gold {
+    background: #c8a951;
+    color: #1a3a5c;
+  }
+  .btn-gold:hover { background: #b8962f; }
+
+  /* ── Progress / status ── */
+  #status-area { margin-top: 20px; }
+
+  .status-msg {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    color: #555;
+    padding: 10px 14px;
+    border-radius: 4px;
+    background: #f0f4f8;
+    margin-bottom: 10px;
+  }
+  .status-msg.success { background: #e8f5e9; color: #2e7d32; }
+  .status-msg.error   { background: #fdecea; color: #c62828; }
+  .status-msg.working { background: #e3f2fd; color: #1565c0; }
+
+  .spinner {
+    width: 18px; height: 18px;
+    border: 3px solid #ccc;
+    border-top-color: #1a3a5c;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Draft links ── */
+  #drafts-area { display: none; }
+  .draft-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 16px;
+  }
+  @media (max-width: 560px) { .draft-grid { grid-template-columns: 1fr; } }
+
+  .draft-card {
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: #fafafa;
+    transition: box-shadow 0.15s;
+  }
+  .draft-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.10); }
+  .draft-card .draft-icon { font-size: 24px; }
+  .draft-card .draft-title { font-size: 14px; font-weight: bold; color: #1a3a5c; }
+  .draft-card .draft-desc  { font-size: 12px; color: #777; line-height: 1.5; }
+  .draft-card a.btn {
+    margin-top: 6px;
+    font-size: 13px;
+    padding: 8px 16px;
+    text-align: center;
+  }
+
+  /* ── Footer ── */
+  .footer-link {
+    text-align: center;
+    margin-top: 10px;
+    font-size: 14px;
+    color: #555;
+  }
+  .footer-link a { color: #1a3a5c; text-decoration: underline; }
+
+  footer {
+    text-align: center;
+    padding: 28px 20px;
+    font-size: 12px;
+    color: #999;
+    border-top: 1px solid #ddd;
+    margin-top: 20px;
+  }
+
+  /* ── Progress bar ── */
+  .progress-bar-wrap {
+    background: #e0e0e0;
+    border-radius: 4px;
+    height: 6px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: #1a3a5c;
+    border-radius: 4px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  #selected-file {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #1a3a5c;
+    font-weight: bold;
+    min-height: 20px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-block">
+    <div class="eyebrow">Hartnell College · Information Technology</div>
+    <h1>Security 411</h1>
+    <div class="tagline">Monthly phishing threat analysis &amp; awareness drafts</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Upload card -->
+  <div class="card">
+    <h2>Upload Reported Emails</h2>
+    <p style="font-size:14px;color:#555;margin-bottom:16px;line-height:1.6;">
+      Drop a CSV file of reported phishing emails. The file should have two columns:
+      <strong>label</strong> (PHISHING or BENIGN) and <strong>text</strong> (email body).
+      Headers are optional. The pipeline will classify, analyse, and generate four
+      audience-specific drafts automatically.
+    </p>
+
+    <div id="dropzone" role="button" tabindex="0"
+         aria-label="Drop CSV file here or click to browse">
+      <div class="icon">📂</div>
+      <p><strong>Drag &amp; drop your CSV here</strong><br>or click to browse</p>
+    </div>
+    <input type="file" id="file-input" accept=".csv,.jsonl,.ndjson">
+    <div id="selected-file"></div>
+
+    <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+      <button class="btn" id="upload-btn" disabled>Generate Drafts</button>
+      <span style="font-size:13px;color:#888;">Takes ~30–60 seconds after upload.</span>
+    </div>
+
+    <div id="status-area"></div>
+
+    <!-- Progress bar (hidden until upload starts) -->
+    <div id="progress-wrap" style="display:none;margin-top:12px;">
+      <div style="font-size:12px;color:#555;margin-bottom:4px;" id="progress-label">Uploading…</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drafts card (shown after processing) -->
+  <div class="card" id="drafts-area">
+    <h2>Generated Drafts</h2>
+    <p style="font-size:14px;color:#555;margin-bottom:4px;line-height:1.6;">
+      Review each draft below. Open in a new tab, copy the HTML, or save to send manually.
+    </p>
+    <div class="draft-grid">
+
+      <div class="draft-card">
+        <div class="draft-icon">📊</div>
+        <div class="draft-title">Executive Summary</div>
+        <div class="draft-desc">Ranked threat table for cabinet. Every category this period, volume &amp; target audience.</div>
+        <a id="link-exec" href="#" target="_blank" class="btn">Open</a>
+      </div>
+
+      <div class="draft-card">
+        <div class="draft-icon">🎓</div>
+        <div class="draft-title">Student Email</div>
+        <div class="draft-desc">Awareness bulletin for students. Top threats with student-specific guidance.</div>
+        <a id="link-student" href="#" target="_blank" class="btn">Open</a>
+      </div>
+
+      <div class="draft-card">
+        <div class="draft-icon">🏫</div>
+        <div class="draft-title">Staff &amp; Faculty Email</div>
+        <div class="draft-desc">Same threats, staff-framed. Suitable for department-wide distribution.</div>
+        <a id="link-staff" href="#" target="_blank" class="btn">Open</a>
+      </div>
+
+      <div class="draft-card">
+        <div class="draft-icon">📰</div>
+        <div class="draft-title">Newsletter Clip</div>
+        <div class="draft-desc">"Dear Panthers" threat-of-the-month. Ready to drop into the IT newsletter.</div>
+        <a id="link-newsletter" href="#" target="_blank" class="btn">Open</a>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Dashboard link -->
+  <div class="footer-link">
+    <a id="dashboard-link" href="dashboard.html" target="_blank">View the threat dashboard →</a>
+  </div>
+
+</main>
+
+<footer>
+  Hartnell College · Information Technology · Security 411<br>
+  Report suspicious emails to
+  <a href="mailto:cybersafe@hartnell.edu" style="color:#1a3a5c;">cybersafe@hartnell.edu</a>
+</footer>
+
+<script>
+// Configuration injected by website_deployer.py.
+const SOURCE_BUCKET = "%%SOURCE_BUCKET%%";
+const DRAFTS_BUCKET = "%%DRAFTS_BUCKET%%";
+const AWS_REGION = "%%AWS_REGION%%";
+
+const DEFAULT_DRAFTS = {
+  executive_summary: "drafts/executive-summary.html",
+  student_email: "drafts/student-email.html",
+  staff_email: "drafts/staff-email.html",
+  newsletter: "drafts/newsletter.html",
+};
+const DRAFTS_BASE = `https://${DRAFTS_BUCKET}.s3.${AWS_REGION}.amazonaws.com`;
+const SOURCE_BASE = `https://${SOURCE_BUCKET}.s3.${AWS_REGION}.amazonaws.com`;
+const LATEST_MANIFEST_URL = `${DRAFTS_BASE}/runs/latest.json`;
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("file-input");
+const uploadBtn = document.getElementById("upload-btn");
+const statusArea = document.getElementById("status-area");
+const draftsArea = document.getElementById("drafts-area");
+const selectedLbl = document.getElementById("selected-file");
+const progressWrap = document.getElementById("progress-wrap");
+const progressBar = document.getElementById("progress-bar");
+const progressLbl = document.getElementById("progress-label");
+
+let selectedFile = null;
+let currentUploadId = null;
+let pollTimer = null;
+let pollAttempts = 0;
+let indeterminateInterval = null;
+const MAX_POLL = 60; // Five minutes at five-second intervals.
+
+dropzone.addEventListener("dragover", event => {
+  event.preventDefault();
+  dropzone.classList.add("dragover");
+});
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", event => {
+  event.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (event.dataTransfer.files[0]) setFile(event.dataTransfer.files[0]);
+});
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("keydown", event => {
+  if (event.key === "Enter" || event.key === " ") fileInput.click();
+});
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) setFile(fileInput.files[0]);
+});
+uploadBtn.addEventListener("click", startUpload);
+
+function setFile(file) {
+  selectedFile = file;
+  selectedLbl.textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+  uploadBtn.disabled = false;
+  clearStatus();
+  draftsArea.style.display = "none";
+}
+
+async function startUpload() {
+  if (!selectedFile) return;
+
+  stopTimers();
+  uploadBtn.disabled = true;
+  draftsArea.style.display = "none";
+  clearStatus();
+
+  currentUploadId = `upload-${Date.now()}`;
+  const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+  const objectKey = `${currentUploadId}-${safeName}`;
+  const uploadUrl = `${SOURCE_BASE}/${encodeURIComponent(objectKey)}`;
+
+  setStatus("working", "Uploading file to S3…");
+  showProgress(0, "Uploading…");
+
+  try {
+    await uploadWithProgress(uploadUrl, selectedFile);
+  } catch (error) {
+    setStatus("error", `Upload failed: ${error.message}.`);
+    uploadBtn.disabled = false;
+    hideProgress();
+    return;
+  }
+
+  setStatus("working", "Upload complete. Security 411 is classifying messages and creating custom drafts…");
+  showProgress(100, "Waiting for the S3 completion manifest…");
+  animateIndeterminate();
+  pollAttempts = 0;
+  pollTimer = setInterval(checkRunManifest, 5000);
+  await checkRunManifest();
+}
+
+function uploadWithProgress(url, file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", file.type || "text/csv");
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) {
+        showProgress(Math.round(event.loaded / event.total * 100), "Uploading…");
+      }
+    };
+    xhr.onload = () => xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`));
+    xhr.onerror = () => reject(new Error("Network error"));
+    xhr.send(file);
+  });
+}
+
+async function fetchManifest(url = LATEST_MANIFEST_URL) {
+  const separator = url.includes("?") ? "&" : "?";
+  const response = await fetch(`${url}${separator}t=${Date.now()}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
+  return response.json();
+}
+
+async function checkRunManifest() {
+  pollAttempts++;
+  if (pollAttempts > MAX_POLL) {
+    stopTimers();
+    setStatus("error", "Timed out waiting for this upload. Check the Lambda CloudWatch logs for errors.");
+    hideProgress();
+    uploadBtn.disabled = false;
+    return;
+  }
+
+  try {
+    const runManifestUrl = `${DRAFTS_BASE}/runs/${encodeURIComponent(currentUploadId)}/manifest.json`;
+    const manifest = await fetchManifest(runManifestUrl);
+    if (manifest.run_id === currentUploadId) {
+      stopTimers();
+      showDrafts(manifest, false);
+      return;
+    }
+    setStatus("working", "Processing this upload… waiting for its S3 completion manifest.");
+  } catch (_) {
+    // Manifest does not exist yet or Lambda is still writing artifacts.
+  }
+}
+
+function showDrafts(manifest = {}, historical = false) {
+  const draftKeys = { ...DEFAULT_DRAFTS, ...(manifest.drafts || {}) };
+  const cacheToken = encodeURIComponent(manifest.completed_at || Date.now());
+  const links = {
+    executive_summary: document.getElementById("link-exec"),
+    student_email: document.getElementById("link-student"),
+    staff_email: document.getElementById("link-staff"),
+    newsletter: document.getElementById("link-newsletter"),
+  };
+  Object.entries(links).forEach(([name, element]) => {
+    element.href = `${DRAFTS_BASE}/${draftKeys[name]}?run=${cacheToken}`;
+  });
+
+  const detail = manifest.phishing_rows_processed === undefined
+    ? ""
+    : ` ${Number(manifest.phishing_rows_processed).toLocaleString()} phishing messages were categorized.`;
+  setStatus(
+    "success",
+    historical
+      ? `Latest S3-generated drafts are shown below.${detail}`
+      : `This upload is complete and all four custom drafts are ready.${detail}`,
+  );
+  hideProgress();
+  uploadBtn.disabled = false;
+  draftsArea.style.display = "block";
+  if (!historical) draftsArea.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function stopTimers() {
+  if (pollTimer) clearInterval(pollTimer);
+  if (indeterminateInterval) clearInterval(indeterminateInterval);
+  pollTimer = null;
+  indeterminateInterval = null;
+}
+
+function setStatus(type, message) {
+  statusArea.innerHTML =
+    `<div class="status-msg ${type}">` +
+    (type === "working" ? '<div class="spinner"></div>' : "") +
+    `<span>${message}</span></div>`;
+}
+
+function clearStatus() { statusArea.innerHTML = ""; }
+function showProgress(percent, label) {
+  progressWrap.style.display = "block";
+  progressBar.style.width = `${percent}%`;
+  progressLbl.textContent = label;
+}
+function hideProgress() { progressWrap.style.display = "none"; }
+function animateIndeterminate() {
+  let percent = 15;
+  indeterminateInterval = setInterval(() => {
+    percent = Math.min(percent + 1, 95);
+    progressBar.style.width = `${percent}%`;
+    progressLbl.textContent = "Lambda processing…";
+  }, 1500);
+}
+
+window.addEventListener("load", async () => {
+  try {
+    const manifest = await fetchManifest();
+    showDrafts(manifest, true);
+  } catch (_) {
+    // No completed run exists yet.
+  }
+});
+</script>
+</body>
+</html>

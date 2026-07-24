@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Security 411 — Threat Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:Arial,Helvetica,sans-serif; background:#f5f5f5; color:#222; min-height:100vh; }
+  header { background:#1a3a5c; color:#fff; padding:20px 32px; }
+  header .eyebrow { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#c8a951; font-weight:bold; }
+  header h1 { font-size:22px; margin:6px 0 3px; }
+  header .tagline { font-size:13px; color:#aac4e0; }
+  main { max-width:960px; margin:36px auto; padding:0 20px; }
+  .card { background:#fff; border-radius:6px; border:1px solid #ddd; padding:28px 32px; margin-bottom:24px; }
+  .card h2 { font-size:15px; color:#1a3a5c; text-transform:uppercase; letter-spacing:.5px; margin-bottom:18px; }
+  .kpi-row { display:flex; gap:16px; flex-wrap:wrap; }
+  .kpi-box { flex:1; min-width:140px; background:#1a3a5c; border-radius:5px; padding:16px 20px; text-align:center; }
+  .kpi-label { font-size:11px; font-weight:bold; letter-spacing:1px; text-transform:uppercase; color:#c8a951; }
+  .kpi-value { font-size:26px; font-weight:bold; color:#fff; margin-top:6px; }
+  .kpi-sub { font-size:12px; color:rgba(255,255,255,.65); margin-top:3px; }
+  .draft-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .draft-link { display:flex; flex-direction:column; justify-content:space-between; min-height:112px; padding:16px; border:1px solid #d7e0e8; border-radius:5px; color:#1a3a5c; text-decoration:none; background:#f8fafc; }
+  .draft-link:hover { border-color:#c8a951; background:#fffdf5; }
+  .draft-title { font-size:14px; font-weight:bold; line-height:1.35; }
+  .draft-action { font-size:12px; color:#666; margin-top:14px; }
+  #run-detail { color:#666; font-size:13px; line-height:1.5; margin-top:-8px; margin-bottom:16px; }
+  #chart-container { width:100%; overflow:hidden; }
+  #threat-chart { width:100% !important; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  thead tr { background:#1a3a5c; }
+  thead th { padding:10px 14px; text-align:left; color:#fff; font-size:12px; letter-spacing:.5px; }
+  tbody tr:nth-child(even) { background:#f9f9f9; }
+  tbody td { padding:9px 14px; border-bottom:1px solid #eee; color:#333; }
+  .bar-cell { display:flex; align-items:center; gap:10px; }
+  .mini-bar-wrap { flex:1; background:#e8e8e8; border-radius:3px; height:8px; overflow:hidden; }
+  .mini-bar { height:100%; border-radius:3px; background:#1a3a5c; }
+  #period-select { font-size:14px; padding:6px 10px; border:1px solid #ccc; border-radius:4px; background:#fff; }
+  #loading { text-align:center; padding:60px 20px; color:#777; font-size:15px; }
+  .spinner { width:32px; height:32px; border:4px solid #ddd; border-top-color:#1a3a5c; border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 16px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #error-msg { display:none; background:#fdecea; color:#c62828; border-radius:4px; padding:14px 18px; margin-bottom:20px; }
+  .back-link { display:inline-block; margin-bottom:20px; font-size:14px; color:#1a3a5c; text-decoration:underline; }
+  footer { text-align:center; padding:28px 20px; font-size:12px; color:#999; border-top:1px solid #ddd; margin-top:20px; }
+  @media (max-width:760px) { .draft-grid { grid-template-columns:repeat(2,1fr); } .card { padding:22px 18px; } }
+  @media (max-width:440px) { .draft-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Hartnell College · Information Technology</div>
+  <h1>Security 411 — Threat Dashboard</h1>
+  <div class="tagline">Category volumes and S3-generated awareness drafts</div>
+</header>
+<main>
+  <a class="back-link" href="index.html">← Back to upload</a>
+  <div id="loading"><div class="spinner"></div>Loading the latest S3 results…</div>
+  <div id="error-msg"></div>
+  <div id="dashboard" style="display:none;">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <h2 style="margin:0;">Reporting Period</h2>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label for="period-select" style="font-size:13px;color:#555;">Period:</label>
+          <select id="period-select" onchange="renderPeriod(this.value)"></select>
+        </div>
+      </div>
+      <div class="kpi-row" id="kpi-row"></div>
+    </div>
+
+    <div class="card" id="draft-card">
+      <h2>Latest Generated Drafts</h2>
+      <p id="run-detail">Open the latest artifacts directly from the Security 411 drafts S3 bucket.</p>
+      <div class="draft-grid">
+        <a class="draft-link" id="draft-executive" target="_blank" rel="noopener"><span class="draft-title">Executive Summary</span><span class="draft-action">Open from S3 →</span></a>
+        <a class="draft-link" id="draft-student" target="_blank" rel="noopener"><span class="draft-title">Student Email</span><span class="draft-action">Open from S3 →</span></a>
+        <a class="draft-link" id="draft-staff" target="_blank" rel="noopener"><span class="draft-title">Staff &amp; Faculty Email</span><span class="draft-action">Open from S3 →</span></a>
+        <a class="draft-link" id="draft-newsletter" target="_blank" rel="noopener"><span class="draft-title">Custom Newsletter</span><span class="draft-action">Open from S3 →</span></a>
+      </div>
+    </div>
+
+    <div class="card"><h2>Threats by Volume</h2><div id="chart-container"><canvas id="threat-chart"></canvas></div></div>
+    <div class="card">
+      <h2>Full Breakdown</h2>
+      <table>
+        <thead><tr><th>Rank</th><th>Category</th><th>Count</th><th>% of Total</th><th style="min-width:120px;">Volume</th></tr></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<footer>Hartnell College · IT Security · Security 411 · Data from <a href="mailto:cybersafe@hartnell.edu" style="color:#999;">cybersafe@hartnell.edu</a> reports</footer>
+<script>
+const DRAFTS_BUCKET = "%%DRAFTS_BUCKET%%";
+const AWS_REGION = "%%AWS_REGION%%";
+const DRAFTS_BASE = `https://${DRAFTS_BUCKET}.s3.${AWS_REGION}.amazonaws.com`;
+const DEFAULT_STATS_KEY = "quicksight-data/category-stats.csv";
+const MANIFEST_URL = `${DRAFTS_BASE}/runs/latest.json`;
+const DEFAULT_DRAFTS = {
+  executive_summary: "drafts/executive-summary.html",
+  student_email: "drafts/student-email.html",
+  staff_email: "drafts/staff-email.html",
+  newsletter: "drafts/newsletter.html",
+};
+const BAR_COLOURS = ["#1a3a5c","#c8a951","#2e5f8a","#e0b64a","#3d7ab3","#f0c53a","#4d96cc","#d4a840","#5ab0de","#c09030"];
+let allData = {};
+let chart = null;
+
+window.addEventListener("load", loadDashboard);
+
+async function loadDashboard() {
+  try {
+    const stamp = Date.now();
+    const manifestResponse = await fetch(`${MANIFEST_URL}?t=${stamp}`, { cache:"no-store" });
+    if (!manifestResponse.ok) {
+      throw new Error(`Run manifest HTTP ${manifestResponse.status} — deploy the updated Lambda and process a file.`);
+    }
+    const manifest = await manifestResponse.json();
+    const statsKey = manifest.stats || DEFAULT_STATS_KEY;
+    const statsResponse = await fetch(
+      `${DRAFTS_BASE}/${statsKey}?run=${encodeURIComponent(manifest.completed_at || stamp)}`,
+      { cache:"no-store" },
+    );
+    if (!statsResponse.ok) throw new Error(`Stats HTTP ${statsResponse.status} — run a pipeline job first.`);
+
+    allData = parseCSV(await statsResponse.text());
+    const periods = Object.keys(allData);
+    if (!periods.length) throw new Error("Stats CSV is empty.");
+
+    populatePeriodSelect(periods);
+    renderDraftLinks(manifest);
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    renderPeriod(periods[periods.length - 1]);
+  } catch (error) {
+    document.getElementById("loading").style.display = "none";
+    showError(error.message);
+  }
+}
+
+function renderDraftLinks(manifest) {
+  const drafts = { ...DEFAULT_DRAFTS, ...(manifest.drafts || {}) };
+  const token = encodeURIComponent(manifest.completed_at || Date.now());
+  const mapping = {
+    executive_summary: "draft-executive",
+    student_email: "draft-student",
+    staff_email: "draft-staff",
+    newsletter: "draft-newsletter",
+  };
+  Object.entries(mapping).forEach(([name, elementId]) => {
+    document.getElementById(elementId).href = `${DRAFTS_BASE}/${drafts[name]}?run=${token}`;
+  });
+  const processed = Number(manifest.phishing_rows_processed || 0).toLocaleString();
+  const scanned = Number(manifest.total_rows_scanned || 0).toLocaleString();
+  const insight = manifest.insight_source === "deterministic-rules"
+    ? "Rule-based summary included."
+    : "Category summary included.";
+  document.getElementById("run-detail").textContent =
+    `Completed ${manifest.completed_at || "recently"}: ${processed} phishing messages from ${scanned} scanned rows. ${insight}`;
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return {};
+  const data = {};
+  for (let index = 1; index < lines.length; index++) {
+    const columns = parseCSVLine(lines[index]);
+    if (columns.length < 4) continue;
+    const [period, category, countText, percentageText] = columns;
+    const count = Number.parseInt(countText, 10);
+    const percentage = Number.parseFloat(percentageText);
+    if (!period || !category || Number.isNaN(count)) continue;
+    if (!data[period]) data[period] = [];
+    data[period].push({ category, count, percentage:Number.isNaN(percentage) ? 0 : percentage });
+  }
+  return data;
+}
+
+function parseCSVLine(line) {
+  const values = [];
+  let current = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index];
+    if (character === '"') { quoted = !quoted; continue; }
+    if (character === "," && !quoted) { values.push(current.trim()); current = ""; continue; }
+    current += character;
+  }
+  values.push(current.trim());
+  return values;
+}
+
+function populatePeriodSelect(periods) {
+  const select = document.getElementById("period-select");
+  select.innerHTML = periods.map(period => `<option value="${escapeHtml(period)}">${escapeHtml(period)}</option>`).join("");
+  select.value = periods[periods.length - 1];
+}
+
+function renderPeriod(period) {
+  const rows = allData[period];
+  if (!rows) return;
+  const active = rows.filter(row => row.count > 0).sort((left, right) => right.count - left.count);
+  const total = active.reduce((sum, row) => sum + row.count, 0);
+  const top = active.find(row => row.category !== "Other/Uncategorized") || active[0] || { category:"N/A", count:0, percentage:0 };
+  renderKPIs(total, active.length, rows.length, top, period);
+  renderChart(active);
+  renderTable(active);
+}
+
+function renderKPIs(total, activeCount, categoryCount, top, period) {
+  document.getElementById("kpi-row").innerHTML = `
+    <div class="kpi-box"><div class="kpi-label">Phishing Reports</div><div class="kpi-value">${total.toLocaleString()}</div><div class="kpi-sub">${escapeHtml(period)}</div></div>
+    <div class="kpi-box"><div class="kpi-label">Active Categories</div><div class="kpi-value">${activeCount}</div><div class="kpi-sub">of ${categoryCount} possible</div></div>
+    <div class="kpi-box" style="flex:2;"><div class="kpi-label">Top Actionable Threat</div><div class="kpi-value" style="font-size:18px;line-height:1.3;">${escapeHtml(top.category)}</div><div class="kpi-sub">${top.count.toLocaleString()} reports (${top.percentage}%)</div></div>`;
+}
+
+function renderChart(active) {
+  if (chart) { chart.destroy(); chart = null; }
+  const canvas = document.getElementById("threat-chart");
+  const height = Math.max(300, active.length * 36 + 60);
+  canvas.style.height = `${height}px`;
+  canvas.height = height;
+  chart = new Chart(canvas.getContext("2d"), {
+    type:"bar",
+    data:{ labels:active.map(row => row.category), datasets:[{ data:active.map(row => row.count), backgroundColor:active.map((_, index) => BAR_COLOURS[index % BAR_COLOURS.length]), borderRadius:3 }] },
+    options:{ indexAxis:"y", responsive:true, maintainAspectRatio:false, animation:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{label:context => ` ${context.parsed.x.toLocaleString()} reports`}} }, scales:{ x:{beginAtZero:true,grid:{color:"#eee"}}, y:{grid:{display:false},ticks:{callback:function(value){const label=this.getLabelForValue(value);return label.length>30?`${label.slice(0,28)}…`:label;}}} } }
+  });
+}
+
+function renderTable(active) {
+  const maxCount = active.length ? active[0].count : 1;
+  document.getElementById("table-body").innerHTML = active.map((row, index) => {
+    const width = maxCount ? Math.round(row.count / maxCount * 100) : 0;
+    return `<tr><td style="color:#1a3a5c;font-weight:bold;">#${index + 1}</td><td>${escapeHtml(row.category)}</td><td><strong>${row.count.toLocaleString()}</strong></td><td>${row.percentage}%</td><td><div class="bar-cell"><div class="mini-bar-wrap"><div class="mini-bar" style="width:${width}%"></div></div></div></td></tr>`;
+  }).join("");
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[character]);
+}
+function showError(message) {
+  const element = document.getElementById("error-msg");
+  element.textContent = `Error: ${message}`;
+  element.style.display = "block";
+}
+</script>
+</body>
+</html>
