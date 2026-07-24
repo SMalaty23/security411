@@ -157,6 +157,8 @@
     padding: 8px 16px;
     text-align: center;
   }
+  .draft-actions { display: flex; gap: 8px; margin-top: 6px; }
+  .draft-actions .btn { flex: 1; margin-top: 0; padding: 8px 12px; font-size: 13px; text-align: center; }
 
   /* ── Footer ── */
   .footer-link {
@@ -259,28 +261,40 @@
         <div class="draft-icon">📊</div>
         <div class="draft-title">Executive Summary</div>
         <div class="draft-desc">Ranked threat table for cabinet. Every category this period, volume &amp; target audience.</div>
-        <a id="link-exec" href="#" target="_blank" class="btn">Open</a>
+        <div class="draft-actions">
+          <a id="link-exec" href="#" target="_blank" class="btn">Open</a>
+          <button id="dl-exec" type="button" class="btn btn-gold">Download</button>
+        </div>
       </div>
 
       <div class="draft-card">
         <div class="draft-icon">🎓</div>
         <div class="draft-title">Student Email</div>
         <div class="draft-desc">Awareness bulletin for students. Top threats with student-specific guidance.</div>
-        <a id="link-student" href="#" target="_blank" class="btn">Open</a>
+        <div class="draft-actions">
+          <a id="link-student" href="#" target="_blank" class="btn">Open</a>
+          <button id="dl-student" type="button" class="btn btn-gold">Download</button>
+        </div>
       </div>
 
       <div class="draft-card">
         <div class="draft-icon">🏫</div>
         <div class="draft-title">Staff &amp; Faculty Email</div>
         <div class="draft-desc">Same threats, staff-framed. Suitable for department-wide distribution.</div>
-        <a id="link-staff" href="#" target="_blank" class="btn">Open</a>
+        <div class="draft-actions">
+          <a id="link-staff" href="#" target="_blank" class="btn">Open</a>
+          <button id="dl-staff" type="button" class="btn btn-gold">Download</button>
+        </div>
       </div>
 
       <div class="draft-card">
         <div class="draft-icon">📰</div>
         <div class="draft-title">Newsletter Clip</div>
         <div class="draft-desc">"Dear Panthers" threat-of-the-month. Ready to drop into the IT newsletter.</div>
-        <a id="link-newsletter" href="#" target="_blank" class="btn">Open</a>
+        <div class="draft-actions">
+          <a id="link-newsletter" href="#" target="_blank" class="btn">Open</a>
+          <button id="dl-newsletter" type="button" class="btn btn-gold">Download</button>
+        </div>
       </div>
 
     </div>
@@ -439,6 +453,33 @@ async function checkRunManifest() {
   }
 }
 
+async function downloadDraft(url, filename, button) {
+  // The drafts live on a different bucket than the site, so the plain HTML
+  // "download" attribute is ignored cross-origin. Fetch the file and save it
+  // via a blob URL instead. The drafts bucket already allows CORS GET (the
+  // manifest polling uses it), so this works; if it ever fails we fall back to
+  // opening the file in a new tab so the user can still save it manually.
+  const label = button ? button.textContent : "";
+  if (button) { button.textContent = "Downloading…"; button.disabled = true; }
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+  } catch (error) {
+    window.open(url, "_blank");
+  } finally {
+    if (button) { button.textContent = label; button.disabled = false; }
+  }
+}
+
 function showDrafts(manifest = {}, historical = false) {
   const draftKeys = { ...DEFAULT_DRAFTS, ...(manifest.drafts || {}) };
   const cacheToken = encodeURIComponent(manifest.completed_at || Date.now());
@@ -448,8 +489,23 @@ function showDrafts(manifest = {}, historical = false) {
     staff_email: document.getElementById("link-staff"),
     newsletter: document.getElementById("link-newsletter"),
   };
+  const dlButtons = {
+    executive_summary: document.getElementById("dl-exec"),
+    student_email: document.getElementById("dl-student"),
+    staff_email: document.getElementById("dl-staff"),
+    newsletter: document.getElementById("dl-newsletter"),
+  };
+  const downloadNames = {
+    executive_summary: "security411-executive-summary.html",
+    student_email: "security411-student-email.html",
+    staff_email: "security411-staff-email.html",
+    newsletter: "security411-newsletter.html",
+  };
   Object.entries(links).forEach(([name, element]) => {
-    element.href = `${DRAFTS_BASE}/${draftKeys[name]}?run=${cacheToken}`;
+    const url = `${DRAFTS_BASE}/${draftKeys[name]}?run=${cacheToken}`;
+    element.href = url;
+    const dlBtn = dlButtons[name];
+    if (dlBtn) dlBtn.onclick = () => downloadDraft(url, downloadNames[name], dlBtn);
   });
 
   const detail = manifest.phishing_rows_processed === undefined
